@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+  <title>Pong game</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, #0f0f1f, #020214);
+      font-family: 'Orbitron', sans-serif;
+      overflow: hidden;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .ui {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+      z-index: 10;
+    }
+    button {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(90deg, #22c55e, #06b6d4);
+      color: #0f0f1f;
+      font-weight: bold;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    #score {
+      position: absolute;
+      top: 50px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: #22c55e;
+      font-size: 28px;
+      font-weight: bold;
+      text-shadow: 0 0 12px #22c55e;
+    }
+  </style>
+</head>
+<body>
+  <div class="ui">
+    <button id="toggleMode">Mode: 1 Player</button>
+    <button id="restart">Restart</button>
+    <button id="instaLink">Instagram</button>
+  </div>
+  <div id="score">0 — 0</div>
+  <canvas id="pong"></canvas>
+
+  <script>
+    const canvas = document.getElementById('pong');
+    const ctx = canvas.getContext('2d');
+
+    let GAME_W = 1280;
+    let GAME_H = 720;
+
+    let state = {
+      player1Score: 0,
+      player2Score: 0,
+      singlePlayer: true
+    };
+
+    const PADDLE_W = 20;
+    const PADDLE_H = 120;
+    const PADDLE_SPEED = 700;
+
+    const ball = { x: GAME_W/2, y: GAME_H/2, r: 15, vx: 600, vy: 300 };
+    const leftPaddle = { x: 40, y: (GAME_H-PADDLE_H)/2, w: PADDLE_W, h: PADDLE_H };
+    const rightPaddle = { x: GAME_W-60, y: (GAME_H-PADDLE_H)/2, w: PADDLE_W, h: PADDLE_H };
+
+    const scoreEl = document.getElementById('score');
+    const credit = 'Game by RIJU BISWAS - @riju_editx';
+
+    function fitCanvas(){
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      ctx.setTransform(canvas.width / GAME_W, 0, 0, canvas.height / GAME_H, 0, 0);
+    }
+    window.addEventListener('resize', fitCanvas);
+    fitCanvas();
+
+    const keys = { ArrowUp:false, ArrowDown:false, KeyW:false, KeyS:false };
+
+    function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+
+    function resetBall(toRight){
+      ball.x = GAME_W/2;
+      ball.y = GAME_H/2;
+      const angle = (Math.random() * Math.PI/3) - Math.PI/6;
+      const speed = 600;
+      ball.vx = speed * (toRight ? 1 : -1) * Math.cos(angle);
+      ball.vy = speed * Math.sin(angle);
+    }
+
+    function updateScore(){
+      scoreEl.textContent = `${state.player1Score} — ${state.player2Score}`;
+    }
+
+    let lastTime = performance.now();
+    function loop(now){
+      const dt = Math.min((now-lastTime)/1000, 1/30);
+      lastTime = now;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    function update(dt){
+      // Left paddle keyboard control
+      let leftDir = 0;
+      if(keys.KeyW) leftDir -= 1;
+      if(keys.KeyS) leftDir += 1;
+      leftPaddle.y += leftDir * PADDLE_SPEED * dt;
+
+      // Right paddle keyboard or AI
+      if(state.singlePlayer){
+        const targetY = ball.y - rightPaddle.h/2;
+        const diff = targetY - rightPaddle.y;
+        const maxMove = PADDLE_SPEED * 0.9 * dt;
+        rightPaddle.y += clamp(diff, -maxMove, maxMove);
+      } else {
+        let rightDir = 0;
+        if(keys.ArrowUp) rightDir -= 1;
+        if(keys.ArrowDown) rightDir += 1;
+        rightPaddle.y += rightDir * PADDLE_SPEED * dt;
+      }
+
+      leftPaddle.y = clamp(leftPaddle.y, 0, GAME_H-PADDLE_H);
+      rightPaddle.y = clamp(rightPaddle.y, 0, GAME_H-PADDLE_H);
+
+      ball.x += ball.vx * dt;
+      ball.y += ball.vy * dt;
+
+      if(ball.y - ball.r < 0){ ball.y = ball.r; ball.vy *= -1; }
+      if(ball.y + ball.r > GAME_H){ ball.y = GAME_H - ball.r; ball.vy *= -1; }
+
+      if(ball.x - ball.r < leftPaddle.x + leftPaddle.w){
+        if(ball.y > leftPaddle.y && ball.y < leftPaddle.y+leftPaddle.h){
+          ball.x = leftPaddle.x + leftPaddle.w + ball.r;
+          const rel = (ball.y - (leftPaddle.y + leftPaddle.h/2)) / (leftPaddle.h/2);
+          const maxBend = Math.PI/3;
+          const speed = Math.hypot(ball.vx, ball.vy)*1.02;
+          const angle = rel*maxBend;
+          ball.vx = Math.cos(angle)*speed;
+          ball.vy = Math.sin(angle)*speed;
+        }
+      }
+
+      if(ball.x + ball.r > rightPaddle.x){
+        if(ball.y > rightPaddle.y && ball.y < rightPaddle.y+rightPaddle.h){
+          ball.x = rightPaddle.x - ball.r;
+          const rel = (ball.y - (rightPaddle.y + rightPaddle.h/2)) / (rightPaddle.h/2);
+          const maxBend = Math.PI/3;
+          const speed = Math.hypot(ball.vx, ball.vy)*1.02;
+          const angle = Math.PI - (rel*maxBend);
+          ball.vx = -Math.cos(rel*maxBend)*speed;
+          ball.vy = Math.sin(rel*maxBend)*speed;
+        }
+      }
+
+      if(ball.x < -30){ state.player2Score++; updateScore(); resetBall(true); }
+      if(ball.x > GAME_W + 30){ state.player1Score++; updateScore(); resetBall(false); }
+    }
+
+    function render(){
+      ctx.clearRect(0,0,GAME_W,GAME_H);
+      ctx.fillStyle = '#00000010'; ctx.fillRect(0,0,GAME_W,GAME_H);
+      ctx.strokeStyle = '#06b6d4'; ctx.lineWidth = 4; ctx.setLineDash([20,20]);
+      ctx.beginPath(); ctx.moveTo(GAME_W/2,0); ctx.lineTo(GAME_W/2,GAME_H); ctx.stroke(); ctx.setLineDash([]);
+      drawPaddle(leftPaddle, '#22c55e'); drawPaddle(rightPaddle, '#06b6d4');
+      ctx.fillStyle = '#ffffff'; ctx.shadowColor = '#06b6d4'; ctx.shadowBlur = 20;
+      ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r,0,Math.PI*2); ctx.fill(); ctx.shadowBlur = 0;
+
+      // Draw credit
+      ctx.fillStyle = '#22c55e';
+      ctx.font = '20px Orbitron';
+      ctx.textAlign = 'center';
+      ctx.fillText(credit, GAME_W/2, GAME_H - 20);
+    }
+
+    function drawPaddle(p,color){ ctx.fillStyle=color; ctx.shadowColor=color; ctx.shadowBlur=20; ctx.fillRect(p.x,p.y,p.w,p.h); ctx.shadowBlur=0; }
+
+    // Keyboard
+    window.addEventListener('keydown', e=>{ if(e.code in keys) keys[e.code]=true; });
+    window.addEventListener('keyup', e=>{ if(e.code in keys) keys[e.code]=false; });
+
+    // Touch
+    canvas.addEventListener('touchmove', e=>{
+      e.preventDefault();
+      for(let t of e.touches){
+        const x = t.clientX / window.innerWidth * GAME_W;
+        const y = t.clientY / window.innerHeight * GAME_H;
+        if(x < GAME_W/2){ leftPaddle.y = clamp(y-PADDLE_H/2,0,GAME_H-PADDLE_H); }
+        else if(!state.singlePlayer){ rightPaddle.y = clamp(y-PADDLE_H/2,0,GAME_H-PADDLE_H); }
+      }
+    }, {passive:false});
+
+    document.getElementById('toggleMode').addEventListener('click', ()=>{
+      state.singlePlayer = !state.singlePlayer;
+      document.getElementById('toggleMode').textContent = 'Mode: ' + (state.singlePlayer?'1 Player':'2 Player');
+    });
+    document.getElementById('restart').addEventListener('click', ()=>{
+      state.player1Score=0; state.player2Score=0; updateScore(); resetBall(Math.random()>0.5);
+      leftPaddle.y=(GAME_H-PADDLE_H)/2; rightPaddle.y=(GAME_H-PADDLE_H)/2;
+    });
+
+    // Instagram popup
+    document.getElementById('creator').addEventListener('click', ()=>{
+      window.open('https://www.instagram.com/riju_editx/', '_blank');
+    });
+
+    resetBall(true); updateScore(); requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
